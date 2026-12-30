@@ -20,7 +20,7 @@ pub(crate) fn account_for_tax_tokens(tree: &mut BlockTree<Action>) {
             .child_nodes_have([Action::is_transfer]),
         |span, data| {
             let (swaps, mut transfers): (Vec<_>, Vec<_>) = span
-                .into_iter()
+                .span_nodes()
                 .filter_map(|action| Some((action.data, data.get_ref(action.data)?)))
                 .filter_map(|(idx, data)| {
                     let (mut swaps, mut transfers, mut eth_transfers): (Vec<_>, Vec<_>, Vec<_>) =

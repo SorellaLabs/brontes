@@ -203,7 +203,7 @@ impl<V: NormalizedAction> BlockTree<V> {
     /// modifications of the nodes found in the spans.
     pub fn modify_spans<F>(&mut self, find: TreeSearchBuilder<V>, modify: F)
     where
-        F: Fn(Vec<&mut Node>, &mut NodeData<V>) + Send + Sync,
+        F: Fn(&mut Node, &mut NodeData<V>) + Send + Sync,
     {
         self.run_in_span_mut(|this| {
             this.tx_roots.iter_mut().for_each(|root| {

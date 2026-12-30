@@ -250,7 +250,7 @@ impl<V: NormalizedAction> Root<V> {
 
     pub fn modify_spans<F>(&mut self, find: &TreeSearchBuilder<V>, modify: &F)
     where
-        F: Fn(Vec<&mut Node>, &mut NodeData<V>),
+        F: Fn(&mut Node, &mut NodeData<V>),
     {
         self.head
             .modify_node_spans(find, modify, &mut self.data_store);
