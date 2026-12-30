@@ -184,6 +184,16 @@ impl Node {
         false
     }
 
+    /// Iterates over the nodes of the span rooted at this node: this node
+    /// followed by its direct children.
+    pub fn span_nodes(&self) -> impl Iterator<Item = &Node> {
+        std::iter::once(self).chain(self.inner.iter())
+    }
+
+    /// Applies `modify` to the span rooted at the nodes whose children all
+    /// failed to collect. `modify` receives a mutable reference to the span's
+    /// root node; the other nodes of the span are its direct children
+    /// (`node.inner`).
     pub fn modify_node_spans<F, V: NormalizedAction>(
         &mut self,
         find: &TreeSearchBuilder<V>,
@@ -191,7 +201,7 @@ impl Node {
         data: &mut NodeData<V>,
     ) -> bool
     where
-        F: Fn(Vec<&mut Self>, &mut NodeData<V>),
+        F: Fn(&mut Self, &mut NodeData<V>),
     {
         if !find
             .generate_search_args(self, &*data)
@@ -213,13 +223,7 @@ impl Node {
         // if all child nodes don't have a best sub-action. Then the current node is the
         // best.
         if !all_lower_better {
-            // annoying but only way todo it
-            let mut nodes = vec![unsafe { &mut *(self as *mut Self) }];
-            for i in &mut self.inner {
-                nodes.push(i)
-            }
-
-            modify(nodes, data);
+            modify(self, data);
         }
 
         // lower node has a better sub-action.
@@ -574,5 +578,68 @@ impl Node {
                 .iter()
                 .for_each(|i| i.collect(results, call, wanted_data, data))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use super::*;
+    use crate::normalized_actions::{Action, MultiFrameRequest};
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    struct TestAction;
+
+    impl NormalizedAction for TestAction {
+        fn is_classified(&self) -> bool {
+            true
+        }
+
+        fn emitted_logs(&self) -> bool {
+            false
+        }
+
+        fn get_action(&self) -> &Action {
+            unimplemented!()
+        }
+
+        fn multi_frame_classification(&self) -> Option<MultiFrameRequest> {
+            None
+        }
+
+        fn get_trace_index(&self) -> u64 {
+            0
+        }
+
+        fn is_create(&self) -> bool {
+            false
+        }
+    }
+
+    #[test]
+    fn modify_node_spans_passes_the_span_root() {
+        let mut root = Node::new(0, Address::default(), vec![]);
+        let mut child = Node::new(1, Address::default(), vec![0]);
+        child.data = 99; // index with no actions, so the child does not collect
+        root.inner.push(child);
+
+        let mut data: NodeData<TestAction> = NodeData(vec![Some(vec![TestAction])]);
+        let find = TreeSearchBuilder::<TestAction>::new().with_action(|_| true);
+
+        let seen = RefCell::new(Vec::new());
+        root.modify_node_spans(
+            &find,
+            &|span: &mut Node, _: &mut NodeData<TestAction>| {
+                let mut seen = seen.borrow_mut();
+                seen.push(span.index);
+                seen.extend(span.inner.iter().map(|n| n.index));
+                span.inner[0].data = 0;
+            },
+            &mut data,
+        );
+
+        assert_eq!(*seen.borrow(), vec![0, 1]);
+        assert_eq!(root.inner[0].data, 0);
     }
 }
